@@ -71,7 +71,7 @@ namespace FishingVoyage.Fishing
                 case State.Idle:
                     FishingSpotManager.Instance.Nearest(boatPos, out float dist);
                     Hud.Instance.SetStatus(dist < CastDistance + FishingSpot.Radius
-                        ? $"A glowing spot is in range! Face it and {GameInput.ActionHint} to cast."
+                        ? $"A glowing spot is in range! {GameInput.ActionHint} to cast."
                         : $"Sail to a glowing spot ({dist:0} m away). {GameInput.SteerHint}.");
                     if (press) Cast();
                     break;
@@ -107,11 +107,11 @@ namespace FishingVoyage.Fishing
                     if (shownFish)
                     {
                         timer += Time.deltaTime;
-                        var target = head.position + Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized * 1.1f + Vector3.down * 0.15f;
+                        var target = head.position + Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized * 1.4f + Vector3.down * 0.15f - Vector3.Cross(Vector3.up, head.forward).normalized * 0.25f;
                         shownFish.transform.position = Vector3.Lerp(shownFish.transform.position, target, Time.deltaTime * 3f);
                         shownFish.transform.Rotate(0, 40f * Time.deltaTime, 0, Space.World);
                         var right = Vector3.Cross(Vector3.up, (target - head.position).normalized);
-                        card.transform.position = Vector3.Lerp(card.transform.position, target + right * 0.65f + Vector3.up * 0.15f, Time.deltaTime * 4f);
+                        card.transform.position = Vector3.Lerp(card.transform.position, target + right * 0.5f + Vector3.up * 0.15f, Time.deltaTime * 4f);
                         card.transform.rotation = Quaternion.LookRotation(card.transform.position - head.position);
                     }
                     if (timer > 0.8f && (GameInput.Confirm.WasPressedThisFrame() || press)) Release();
@@ -127,6 +127,9 @@ namespace FishingVoyage.Fishing
             var dir = Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized;
             castFrom = tip.position;
             castTo = new Vector3(castFrom.x, 0, castFrom.z) + dir * CastDistance;
+            var nearest = FishingSpotManager.Instance.Nearest(castFrom, out float dist);
+            if (nearest && dist < CastDistance + FishingSpot.Radius)
+                castTo = new Vector3(nearest.transform.position.x, 0, nearest.transform.position.z);
             castTo.y = Ocean.WaveHeight(castTo.x, castTo.z, Time.time);
             bobber.gameObject.SetActive(true);
             line.enabled = true;

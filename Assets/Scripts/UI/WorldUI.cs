@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using FishingVoyage.Core;
 using FishingVoyage.Data;
 using UnityEngine;
 using UnityEngine.UI;
@@ -166,7 +167,7 @@ namespace FishingVoyage.UI
                 $"<b>Diet:</b> {s.Diet}\n" +
                 $"<b>Status:</b> {s.Conservation}\n\n" +
                 $"<b>Did you know?</b> {s.Fact}\n\n" +
-                $"<color=#9fb3c8>Fishpedia {Fishpedia.Count}/{FishDatabase.All.Count}  •  Press A / E to release</color>";
+                $"<color=#9fb3c8>Fishpedia {Fishpedia.Count}/{FishDatabase.All.Count}  •  {GameInput.ActionHint} to release</color>";
             gameObject.SetActive(true);
         }
 
