@@ -15,27 +15,32 @@ namespace FishingVoyage.Core
             Application.targetFrameRate = 60;
 
             RenderSettings.fog = true;
-            RenderSettings.fogColor = new Color(0.7f, 0.82f, 0.9f);
+            RenderSettings.fogColor = new Color(0.68f, 0.82f, 0.94f);
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogStartDistance = 60f;
-            RenderSettings.fogEndDistance = 380f;
+            RenderSettings.fogStartDistance = 80f;
+            RenderSettings.fogEndDistance = 420f;
+            RenderSettings.skybox = new Material(Shader.Find("FV/Sky"));
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.65f, 0.75f, 0.9f);
-            RenderSettings.ambientEquatorColor = new Color(0.5f, 0.6f, 0.65f);
-            RenderSettings.ambientGroundColor = new Color(0.2f, 0.3f, 0.35f);
+            RenderSettings.ambientSkyColor = new Color(0.62f, 0.74f, 0.92f);
+            RenderSettings.ambientEquatorColor = new Color(0.55f, 0.62f, 0.66f);
+            RenderSettings.ambientGroundColor = new Color(0.22f, 0.28f, 0.3f);
 
-            if (FindAnyObjectByType<Light>() == null)
-            {
-                var sun = new GameObject("Sun").AddComponent<Light>();
-                sun.type = LightType.Directional;
-                sun.intensity = 1.1f;
-                sun.transform.rotation = Quaternion.Euler(45, -30, 0);
-            }
+            var sunLight = FindAnyObjectByType<Light>();
+            if (sunLight == null) { sunLight = new GameObject("Sun").AddComponent<Light>(); sunLight.type = LightType.Directional; }
+            sunLight.color = new Color(1f, 0.95f, 0.85f);
+            sunLight.intensity = 1.35f;
+            sunLight.shadows = LightShadows.Soft;
+            sunLight.shadowStrength = 0.8f;
+            sunLight.transform.rotation = Quaternion.Euler(32, -40, 0);
+            RenderSettings.sun = sunLight;
+            PostFx.Create();
 
             var ocean = new GameObject("Ocean").AddComponent<Ocean>();
             var boat = new GameObject("Boat").AddComponent<BoatController>();
             boat.transform.position = new Vector3(-20, 0, 0);
 
+            Fx.Wake(boat.transform);
+            Fx.Birds(null, 3);
             var rig = new GameObject("PlayerRig").AddComponent<PlayerRig>();
             rig.transform.SetParent(boat.Seat, false);
             rig.Build();
@@ -53,6 +58,7 @@ namespace FishingVoyage.Core
             rod.Init(rig.Head.transform);
 
             if (GameInput.IsPhone) PhoneControls.Create();
+            SoundFx.StartAmbience(rig.Head.gameObject);
 
             Hud.Instance.Toast($"Welcome aboard! Sail to the glowing spots to fish. {GameInput.MenuHint}.", 6f);
         }

@@ -8,7 +8,7 @@ namespace FishingVoyage.World
     public sealed class Ocean : MonoBehaviour
     {
         public const float WorldRadius = 260f;
-        const int Res = 48;
+        const int Res = 160;
         const float Size = 220f;
 
         public static Ocean Instance { get; private set; }
@@ -17,8 +17,8 @@ namespace FishingVoyage.World
         Mesh mesh;
         Vector3[] baseVerts, verts;
         Material waterMat;
-        static readonly Color LakeColor = new(0.12f, 0.38f, 0.42f);
-        static readonly Color SeaColor = new(0.05f, 0.35f, 0.6f);
+        static readonly Color LakeColor = new(0.1f, 0.42f, 0.45f);
+        static readonly Color SeaColor = new(0.05f, 0.45f, 0.65f);
 
         public static float WaveHeight(float x, float z, float t) =>
             0.18f * Mathf.Sin(x * 0.11f + t * 1.1f) + 0.12f * Mathf.Sin(z * 0.17f + t * 0.8f) + 0.06f * Mathf.Sin((x + z) * 0.35f + t * 2.1f);
@@ -58,8 +58,7 @@ namespace FishingVoyage.World
             var water = new GameObject("Water", typeof(MeshFilter), typeof(MeshRenderer));
             water.transform.SetParent(transform, false);
             water.GetComponent<MeshFilter>().sharedMesh = mesh;
-            waterMat = Mat.Lit(LakeColor, 0.85f);
-            waterMat = new Material(waterMat);
+            waterMat = new Material(Shader.Find("FV/Water"));
             water.GetComponent<MeshRenderer>().sharedMaterial = waterMat;
             waterObject = water.transform;
         }
@@ -69,35 +68,19 @@ namespace FishingVoyage.World
         void BuildWorld()
         {
             var rng = new System.Random(7);
-            // Islands
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < 16; i++)
             {
-                float a = (float)rng.NextDouble() * Mathf.PI * 2, d = 60 + (float)rng.NextDouble() * 170;
-                var pos = new Vector3(Mathf.Cos(a) * d, -2f, Mathf.Sin(a) * d);
-                float s = 8 + (float)rng.NextDouble() * 18;
-                bool sea = pos.x >= 0;
-                Mat.Prim(PrimitiveType.Sphere, transform, pos, new Vector3(s, s * 0.45f, s), Mat.Lit(sea ? new Color(0.86f, 0.8f, 0.6f) : new Color(0.3f, 0.5f, 0.25f)));
-                for (int t = 0; t < 3; t++)
-                {
-                    var tp = pos + new Vector3(((float)rng.NextDouble() - 0.5f) * s * 0.4f, s * 0.2f, ((float)rng.NextDouble() - 0.5f) * s * 0.4f);
-                    Mat.Prim(PrimitiveType.Cylinder, transform, tp + Vector3.up * 2, new Vector3(0.5f, 2.5f, 0.5f), Mat.Lit(new Color(0.4f, 0.28f, 0.15f)));
-                    Mat.Prim(sea ? PrimitiveType.Sphere : PrimitiveType.Capsule, transform, tp + Vector3.up * 5,
-                        sea ? new Vector3(4, 1, 4) : new Vector3(3, 3, 3), Mat.Lit(new Color(0.15f, 0.5f, 0.2f)));
-                }
+                float a = (float)rng.NextDouble() * Mathf.PI * 2, d = 55 + (float)rng.NextDouble() * 175;
+                var pos = new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d);
+                Scenery.Island(transform, pos, 8 + (float)rng.NextDouble() * 16, pos.x >= 0, rng);
             }
-            // Zone border buoys along x = 0
             for (float z = -WorldRadius; z <= WorldRadius; z += 20)
+                Scenery.Buoy(transform, new Vector3(0, 0, z)).AddComponent<Bobbing>();
+            for (int i = 0; i < 30; i++)
             {
-                var b = Mat.Prim(PrimitiveType.Capsule, transform, new Vector3(0, 0.3f, z), new Vector3(0.8f, 0.7f, 0.8f), Mat.Glow(new Color(1f, 0.35f, 0.1f), 0.6f));
-                b.AddComponent<Bobbing>();
-            }
-            // Distant boundary mountains
-            for (int i = 0; i < 36; i++)
-            {
-                float a = i / 36f * Mathf.PI * 2;
-                var p = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (WorldRadius + 60);
-                float h = 40 + (float)rng.NextDouble() * 50;
-                Mat.Prim(PrimitiveType.Cube, transform, p, new Vector3(70, h, 70), Mat.Lit(new Color(0.35f, 0.4f, 0.45f)), Quaternion.Euler(0, a * Mathf.Rad2Deg + 45, 45));
+                float a = i / 30f * Mathf.PI * 2 + (float)rng.NextDouble() * 0.1f;
+                var p = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (WorldRadius + 70 + (float)rng.NextDouble() * 40);
+                Scenery.Mountain(transform, p, 45 + (float)rng.NextDouble() * 30, 45 + (float)rng.NextDouble() * 60, rng);
             }
         }
 
@@ -108,19 +91,14 @@ namespace FishingVoyage.World
             float cell = Size / Res;
             center = new Vector3(Mathf.Round(center.x / cell) * cell, 0, Mathf.Round(center.z / cell) * cell);
             waterObject.position = center;
-            for (int i = 0; i < verts.Length; i++)
-            {
-                var v = baseVerts[i];
-                v.y = WaveHeight(v.x + center.x, v.z + center.z, t);
-                verts[i] = v;
-            }
-            mesh.vertices = verts;
-            mesh.RecalculateNormals();
+            Shader.SetGlobalFloat("_WaveTime", t);
 
             if (Follow)
             {
-                var target = ZoneAt(Follow.position) == Habitat.Freshwater ? LakeColor : SeaColor;
-                waterMat.color = Color.Lerp(waterMat.color, target, Time.deltaTime * 0.8f);
+                bool lake = ZoneAt(Follow.position) == Habitat.Freshwater;
+                float k = Time.deltaTime * 0.8f;
+                waterMat.SetColor("_ShallowColor", Color.Lerp(waterMat.GetColor("_ShallowColor"), lake ? LakeColor : SeaColor, k));
+                waterMat.SetColor("_DeepColor", Color.Lerp(waterMat.GetColor("_DeepColor"), lake ? new Color(0.02f, 0.16f, 0.2f) : new Color(0.01f, 0.1f, 0.3f), k));
             }
         }
     }

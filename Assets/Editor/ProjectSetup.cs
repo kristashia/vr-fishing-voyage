@@ -38,7 +38,7 @@ public static class ProjectSetup
         PlayerSettings.resizableWindow = true;
 
         SetupUtil.UseInputSystemOnly();
-        SetupUtil.AlwaysIncludeShaders("Standard", "Unlit/Color");
+        UrpSetup.Configure();
         CreateScene();
         AssetDatabase.SaveAssets();
         Debug.Log("[Setup] Fishing Voyage configured");
@@ -51,7 +51,7 @@ public static class ProjectSetup
         var sun = new GameObject("Sun").AddComponent<Light>();
         sun.type = LightType.Directional;
         sun.intensity = 1.1f;
-        sun.shadows = LightShadows.None;
+        sun.shadows = LightShadows.Soft;
         sun.transform.rotation = Quaternion.Euler(45, -30, 0);
         new GameObject("Game", typeof(GameBootstrap));
         EditorSceneManager.SaveScene(scene, ScenePath);

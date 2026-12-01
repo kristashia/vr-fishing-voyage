@@ -62,6 +62,10 @@ namespace FishingVoyage.Player
             cam.nearClipPlane = 0.05f;
             cam.farClipPlane = 900f;
             cam.clearFlags = CameraClearFlags.Skybox;
+            var data = UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(cam);
+            data.renderPostProcessing = true;
+            data.stopNaN = true;
+            data.antialiasing = UnityEngine.Rendering.Universal.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
         }
 
         Camera CreateEye(string name, int side, Rect viewport)

@@ -20,7 +20,7 @@ namespace FishingVoyage.Fishing
         float timer, tension, progress, fishStrength;
         FishingSpot spot;
         FishSpecies hooked;
-        float hookedLength;
+        float hookedLength, nextTick;
         GameObject shownFish;
         FishCard card;
         Transform head;
@@ -36,7 +36,7 @@ namespace FishingVoyage.Fishing
             tip.localPosition = new Vector3(0, 1f, 0);
 
             bobber = new GameObject("Bobber").transform;
-            Mat.Prim(PrimitiveType.Sphere, bobber, new Vector3(0, 0.04f, 0), Vector3.one * 0.12f, Mat.Lit(Color.red));
+            Mat.Prim(PrimitiveType.Sphere, bobber, new Vector3(0, 0.04f, 0), Vector3.one * 0.12f, Mat.Glow(new Color(1f, 0.15f, 0.1f), 1.5f));
             Mat.Prim(PrimitiveType.Sphere, bobber, new Vector3(0, -0.02f, 0), Vector3.one * 0.11f, Mat.Lit(Color.white));
             bobber.gameObject.SetActive(false);
 
@@ -46,7 +46,7 @@ namespace FishingVoyage.Fishing
             line.material = Mat.Unlit(new Color(0.9f, 0.9f, 0.9f));
             line.enabled = false;
 
-            card = FishCard.Create();
+            card = FishCard.Create(head);
             SetIdle();
         }
 
@@ -62,14 +62,16 @@ namespace FishingVoyage.Fishing
         void Update()
         {
             var boatPos = BoatController.Instance.transform.position;
-            Hud.Instance.SetZone(Ocean.ZoneName(Ocean.ZoneAt(boatPos)) + $"     Fishpedia {Fishpedia.Count}/{FishDatabase.All.Count}");
+            var zone = Ocean.ZoneAt(boatPos);
+            Hud.Instance.SetZone(Ocean.ZoneName(zone), zone);
             bool press = GameInput.ActionPressed;
             bool held = GameInput.ActionHeld;
 
             switch (state)
             {
                 case State.Idle:
-                    FishingSpotManager.Instance.Nearest(boatPos, out float dist);
+                    var nearestSpot = FishingSpotManager.Instance.Nearest(boatPos, out float dist);
+                    Hud.Instance.SetTarget(nearestSpot && dist >= CastDistance + FishingSpot.Radius ? nearestSpot.transform.position : null);
                     Hud.Instance.SetStatus(dist < CastDistance + FishingSpot.Radius
                         ? $"A glowing spot is in range! {GameInput.ActionHint} to cast."
                         : $"Sail to a glowing spot ({dist:0} m away). {GameInput.SteerHint}.");
@@ -89,7 +91,7 @@ namespace FishingVoyage.Fishing
                     timer -= Time.deltaTime;
                     if (press) { Hud.Instance.Toast("Reeled in early — nothing bit."); SetIdle(); break; }
                     if (spot == null) { if (timer <= 0) { Hud.Instance.Toast("No fish here. Cast into a glowing spot!"); SetIdle(); } break; }
-                    if (timer <= 0) { state = State.Bite; timer = 1.6f; GameInput.Haptic(0.9f, 0.3f); Hud.Instance.Toast($"BITE! Quick, {GameInput.ActionHint}!", 1.6f); }
+                    if (timer <= 0) { Debug.Log("[Fishing] Bite"); state = State.Bite; timer = 1.6f; GameInput.Haptic(0.9f, 0.3f); SoundFx.Play(SoundFx.Plink); Fx.Ripple(bobber.position, Color.white, 1.5f, 0.6f); Hud.Instance.Toast($"BITE! Quick, {GameInput.ActionHint}!", 1.6f); }
                     break;
 
                 case State.Bite:
@@ -107,12 +109,9 @@ namespace FishingVoyage.Fishing
                     if (shownFish)
                     {
                         timer += Time.deltaTime;
-                        var target = head.position + Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized * 1.4f + Vector3.down * 0.15f - Vector3.Cross(Vector3.up, head.forward).normalized * 0.25f;
+                        var target = head.position + Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized * 1.4f + Vector3.up * 0.3f - Vector3.Cross(Vector3.up, head.forward).normalized * 0.25f;
                         shownFish.transform.position = Vector3.Lerp(shownFish.transform.position, target, Time.deltaTime * 3f);
                         shownFish.transform.Rotate(0, 40f * Time.deltaTime, 0, Space.World);
-                        var right = Vector3.Cross(Vector3.up, (target - head.position).normalized);
-                        card.transform.position = Vector3.Lerp(card.transform.position, target + right * 0.5f + Vector3.up * 0.15f, Time.deltaTime * 4f);
-                        card.transform.rotation = Quaternion.LookRotation(card.transform.position - head.position);
                     }
                     if (timer > 0.8f && (GameInput.Confirm.WasPressedThisFrame() || press)) Release();
                     break;
@@ -136,12 +135,15 @@ namespace FishingVoyage.Fishing
             timer = 0;
             state = State.Casting;
             GameInput.Haptic(0.3f, 0.1f);
+            Hud.Instance.SetTarget(null);
+            SoundFx.Play(SoundFx.Cast, 0.6f);
             Hud.Instance.SetStatus("Casting…");
         }
 
         void Landed()
         {
             spot = FishingSpotManager.Instance.SpotAt(castTo);
+            Fx.Splash(bobber.position, 0.35f);
             state = State.Waiting;
             timer = spot ? Random.Range(1.5f, 5f) : 2f;
             if (BoatController.Instance) BoatController.Instance.InputLocked = true;
@@ -187,22 +189,26 @@ namespace FishingVoyage.Fishing
             bobber.position += toBoat.normalized * (reeling ? 0.6f : -0.2f) * Time.deltaTime + Random.insideUnitSphere * pull * 0.02f;
             FloatBobber(-0.15f);
 
-            if (tension >= 1f) { Hud.Instance.Toast("SNAP! The line broke. Try again."); SetIdle(); }
+            if (reeling && Time.time > nextTick) { nextTick = Time.time + 0.09f; SoundFx.Play(SoundFx.Tick, 0.35f, 0.9f + tension * 0.5f); }
+            if (Random.value < Time.deltaTime * 2f) Fx.Ripple(bobber.position, Color.white, 1f, 0.5f);
+            if (tension >= 1f) { Debug.Log("[Fishing] Snap"); SoundFx.Play(SoundFx.Snap); Hud.Instance.Toast("SNAP! The line broke. Try again."); SetIdle(); }
             else if (progress >= 1f) Catch();
         }
 
         void Catch()
         {
+            Debug.Log($"[Fishing] Caught {hooked.CommonName}");
             bool isNew = Fishpedia.Record(hooked, hookedLength);
             shownFish = FishModel.Build(hooked, hookedLength, null);
             shownFish.transform.position = bobber.position;
+            Fx.Splash(bobber.position, 1.2f);
+            SoundFx.Play(SoundFx.Fanfare, 0.7f);
             FishingSpotManager.Instance.Consume(spot);
             spot = null;
             line.enabled = false;
             bobber.gameObject.SetActive(false);
             Hud.Instance.ShowMeters(false);
             Hud.Instance.SetStatus("");
-            card.transform.position = shownFish.transform.position;
             card.Show(hooked, hookedLength, isNew);
             GameInput.Haptic(1f, 0.4f);
             timer = 0;
@@ -212,7 +218,7 @@ namespace FishingVoyage.Fishing
         void Release()
         {
             card.Hide();
-            if (shownFish) Destroy(shownFish);
+            if (shownFish) { Fx.Splash(bobber.position, 0.8f); Destroy(shownFish); }
             Hud.Instance.Toast($"You released the {hooked.CommonName}. Fishpedia {Fishpedia.Count}/{FishDatabase.All.Count}");
             SetIdle();
         }

@@ -12,27 +12,24 @@ namespace FishingVoyage.Fishing
         public const float Radius = 3.5f;
         public Habitat Habitat { get; private set; }
 
-        Transform ring;
-        Material ringMat;
+        Transform ring, pool;
+        Material ringMat, poolMat;
         Color baseColor;
-        float phase;
+        float phase, nextJump;
 
         public void Init(Habitat habitat)
         {
             Habitat = habitat;
-            baseColor = habitat == Habitat.Freshwater ? new Color(0.2f, 1f, 0.85f, 0.45f) : new Color(1f, 0.8f, 0.2f, 0.45f);
+            baseColor = habitat == Habitat.Freshwater ? new Color(0.25f, 1f, 0.85f, 1f) : new Color(1f, 0.78f, 0.25f, 1f);
             phase = Random.value * 10f;
-            ringMat = Mat.Transparent(baseColor, true);
-            Mat.Prim(PrimitiveType.Cylinder, transform, Vector3.zero, new Vector3(Radius * 2, 0.02f, Radius * 2), ringMat);
-            ring = Mat.Prim(PrimitiveType.Cylinder, transform, Vector3.zero, new Vector3(Radius * 2, 0.01f, Radius * 2),
-                Mat.Transparent(new Color(baseColor.r, baseColor.g, baseColor.b, 0.6f), true)).transform;
-            Mat.Prim(PrimitiveType.Cylinder, transform, new Vector3(0, 15f, 0), new Vector3(0.6f, 15f, 0.6f),
-                Mat.Transparent(new Color(baseColor.r, baseColor.g, baseColor.b, 0.18f), true));
-            for (int i = 0; i < 5; i++)
-            {
-                var bubble = Mat.Prim(PrimitiveType.Sphere, transform, Vector3.zero, Vector3.one * 0.15f, Mat.Transparent(new Color(1, 1, 1, 0.6f)));
-                bubble.AddComponent<Bubble>().Init(Radius * 0.7f);
-            }
+            nextJump = Time.time + Random.Range(2f, 6f);
+            pool = Fx.Disc(transform, baseColor * 0.6f, Radius * 2.6f, 3).transform;
+            poolMat = pool.GetComponent<MeshRenderer>().sharedMaterial;
+            ring = Fx.Disc(transform, baseColor * 1.6f, Radius * 2, 1, 0.08f).transform;
+            ringMat = ring.GetComponent<MeshRenderer>().sharedMaterial;
+            Fx.Disc(transform, baseColor * 1.2f, Radius * 2.1f, 1, 0.05f);
+            Fx.Beam(transform, new Color(baseColor.r, baseColor.g, baseColor.b, 0.35f), 1.6f, 34f);
+            Fx.Sparkles(transform, baseColor * 2f, Radius * 0.8f);
         }
 
         void Update()
@@ -40,25 +37,33 @@ namespace FishingVoyage.Fishing
             var p = transform.position;
             p.y = Ocean.WaveHeight(p.x, p.z, Time.time) + 0.05f;
             transform.position = p;
-            float pulse = Mathf.Repeat(Time.time * 0.5f + phase, 1f);
-            ring.localScale = new Vector3(Radius * 2 * (0.3f + pulse), 0.01f, Radius * 2 * (0.3f + pulse));
-            var c = baseColor; c.a = 0.35f + 0.15f * Mathf.Sin(Time.time * 2f + phase);
-            ringMat.color = c;
+            float pulse = Mathf.Repeat(Time.time * 0.45f + phase, 1f);
+            ring.localScale = Vector3.one * Radius * 2 * (0.25f + pulse * 0.9f);
+            var c = baseColor * 1.6f; c.a = 1 - pulse; ringMat.SetColor("_BaseColor", c);
+            var pc = baseColor * 0.6f; pc.a = 0.55f + 0.2f * Mathf.Sin(Time.time * 2f + phase); poolMat.SetColor("_BaseColor", pc);
+            if (Time.time > nextJump) { nextJump = Time.time + Random.Range(4f, 9f); StartCoroutine(Jump()); }
         }
-    }
 
-    sealed class Bubble : MonoBehaviour
-    {
-        float radius, t, speed;
-        Vector3 offset;
-        public void Init(float r) { radius = r; Reset(); t = Random.value; }
-        void Reset() { offset = Random.insideUnitSphere * radius; offset.y = 0; speed = 0.5f + Random.value; t = 0; }
-        void Update()
+        System.Collections.IEnumerator Jump()
         {
-            t += Time.deltaTime * speed;
-            if (t > 1f) Reset();
-            transform.localPosition = offset + Vector3.up * (t * 0.3f);
-            transform.localScale = Vector3.one * (0.15f * (1 - t));
+            var species = FishDatabase.Pick(Habitat, Random.value * 0.7f);
+            var fish = FishModel.Build(species, Mathf.Lerp(species.MinLengthCm, species.MaxLengthCm, 0.4f), transform);
+            float a = Random.value * Mathf.PI * 2, r = Random.Range(0.5f, Radius * 0.7f);
+            var dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+            var start = new Vector3(Mathf.Sin(a) * r, -0.2f, -Mathf.Cos(a) * r) - dir * 0.8f;
+            var end = start + dir * 1.6f;
+            Fx.Splash(transform.TransformPoint(start + Vector3.up * 0.2f), 0.5f);
+            for (float t = 0; t < 1f; t += Time.deltaTime / 0.8f)
+            {
+                if (!fish) yield break;
+                var pos = Vector3.Lerp(start, end, t) + Vector3.up * Mathf.Sin(t * Mathf.PI) * 1.3f;
+                var vel = (end - start) + Vector3.up * Mathf.Cos(t * Mathf.PI) * 1.3f * Mathf.PI;
+                fish.transform.localPosition = pos;
+                fish.transform.localRotation = Quaternion.LookRotation(vel);
+                yield return null;
+            }
+            Fx.Splash(transform.TransformPoint(end + Vector3.up * 0.2f), 0.6f);
+            Destroy(fish);
         }
     }
 
