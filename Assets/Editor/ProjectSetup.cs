@@ -64,6 +64,23 @@ public static class ProjectSetup
     static bool BuildLinuxPlayer() => SetupUtil.Build(ScenePath, "Builds/Linux/FishingVoyage.x86_64", BuildTarget.StandaloneLinux64, BuildTargetGroup.Standalone);
     static bool BuildIosProject() => SetupUtil.Build(ScenePath, "Builds/iOS", BuildTarget.iOS, BuildTargetGroup.iOS);
 
+    // Web build for playing in a browser. Gzip with decompression fallback works on any static host
+    // (GitHub Pages, itch.io or a plain web server) without special server settings.
+    static bool BuildWebPlayer()
+    {
+        PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
+        PlayerSettings.WebGL.decompressionFallback = true;
+        PlayerSettings.WebGL.dataCaching = true;
+        PlayerSettings.WebGL.nameFilesAsHashes = false;
+        PlayerSettings.WebGL.template = "APPLICATION:Default";
+        PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.None;
+        PlayerSettings.runInBackground = false;
+        return SetupUtil.Build(ScenePath, "Builds/Web/FishingVoyage", BuildTarget.WebGL, BuildTargetGroup.WebGL);
+    }
+
+    [MenuItem("Fishing Voyage/Build Web (browser)")]
+    public static void BuildWeb() => SetupUtil.Finish(BuildWebPlayer());
+
     [MenuItem("Fishing Voyage/Build Android APK")]
     public static void BuildAndroid() => SetupUtil.Finish(BuildAndroidApk());
 
