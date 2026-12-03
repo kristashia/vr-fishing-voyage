@@ -26,7 +26,7 @@ namespace FishingVoyage.Player
 
         const float HullLength = 4.6f;
 
-        static float HullWidth(float t) => 0.95f * Mathf.Pow(Mathf.Sin(Mathf.PI * (0.25f + 0.75f * t)), 0.7f);
+        static float HullWidth(float t) => 0.95f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(Mathf.PI * (0.25f + 0.75f * t))), 0.7f);
         static float Sheer(float t) => 0.7f + 0.3f * t * t * t;
 
         void BuildModel()
